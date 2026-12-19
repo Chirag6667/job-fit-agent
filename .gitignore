@@ -1,0 +1,8 @@
+.env
+.venv/
+__pycache__/
+node_modules/
+dist/
+report.md
+job_backup.txt
+resume.txt
