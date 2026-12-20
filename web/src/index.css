@@ -71,6 +71,17 @@ h1 {
   line-height: 1.55;
 }
 
+.status {
+  display: inline-flex; align-items: center; gap: 8px;
+  margin-top: 18px; padding: 6px 14px; border-radius: 999px;
+  font-size: 13px; color: var(--muted);
+  border: 1px solid var(--panel-border); background: rgba(255, 255, 255, 0.03);
+}
+.status .led { width: 8px; height: 8px; border-radius: 50%; background: var(--mid); }
+.status.ready .led { background: var(--good); }
+.status.offline .led { background: var(--bad); }
+.status.waking .led { animation: pulse 1.1s ease-in-out infinite; }
+
 .grid {
   display: grid;
   grid-template-columns: 1fr 1fr;

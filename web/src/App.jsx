@@ -115,6 +115,37 @@ export default function App() {
   const [error, setError] = useState("");
   const [steps, setSteps] = useState([]);
   const [report, setReport] = useState(null);
+  const [server, setServer] = useState("checking"); // checking | waking | ready | offline
+  const [slow, setSlow] = useState(false);
+
+  // Ping the server on load. On free hosting it may be asleep and need up to a minute.
+  useEffect(() => {
+    let stop = false;
+    const slowTimer = setTimeout(() => setSlow(true), 2500);
+    async function ping(attempt) {
+      try {
+        const r = await fetch(`${API_URL}/health`);
+        if (r.ok) {
+          if (!stop) setServer("ready");
+          return;
+        }
+      } catch {
+        /* not reachable yet */
+      }
+      if (stop) return;
+      if (attempt >= 30) {
+        setServer("offline");
+        return;
+      }
+      setServer("waking");
+      setTimeout(() => ping(attempt + 1), 3000);
+    }
+    ping(0);
+    return () => {
+      stop = true;
+      clearTimeout(slowTimer);
+    };
+  }, []);
 
   async function analyze() {
     setStatus("loading");
@@ -182,7 +213,11 @@ export default function App() {
     setJob(SAMPLE_JOB);
   }
 
-  const canRun = resume.trim() && job.trim() && status !== "loading";
+  const needsKey = import.meta.env.PROD; // deployed site: visitors bring their own key
+  const canRun =
+    resume.trim() && job.trim() && (!needsKey || apiKey.trim()) && status !== "loading";
+  const showServer =
+    server === "ready" || server === "offline" || (slow && server !== "ready");
 
   return (
     <div className="page">
@@ -197,6 +232,15 @@ export default function App() {
           Paste a resume and a job post. The agent reads both, compares the skills, and
           scores the match with evidence from your own words.
         </p>
+        {showServer && (
+          <span className={`status ${server === "checking" ? "waking" : server}`}>
+            <span className="led" />
+            {server === "ready" && "Server ready"}
+            {server === "offline" && "Server unreachable"}
+            {(server === "waking" || server === "checking") &&
+              "Waking the server\u2026 free hosting can take up to a minute"}
+          </span>
+        )}
       </header>
 
       <main className="grid">
@@ -224,7 +268,10 @@ export default function App() {
           />
 
           <label htmlFor="key">
-            Groq API key <span className="hint">(free at console.groq.com)</span>
+            Groq API key{" "}
+            <span className="hint">
+              ({needsKey ? "required" : "optional locally"} &middot; free at console.groq.com)
+            </span>
           </label>
           <input
             id="key"
