@@ -1,4 +1,7 @@
 # Job Fit Agent
+**Live demo:** https://job-fit-agent-1.onrender.com
+
+Free hosting note: after a period of inactivity, the first load can take up to a minute. You need a free Groq API key from console.groq.com. It is sent with your request and not stored by the app.
 
 Paste a resume and a job description. An LLM agent reads both through tools, compares the skills, and returns a structured fit report with a score and evidence quoted from the resume.
 
