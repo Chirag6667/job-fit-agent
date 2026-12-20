@@ -113,33 +113,16 @@ export default function App() {
   const [apiKey, setApiKey] = useState("");
   const [status, setStatus] = useState("idle"); // idle | loading | done | error
   const [error, setError] = useState("");
-  const [data, setData] = useState(null);
-  const [shown, setShown] = useState(0);
-
-  // Reveal the agent's steps one by one once the response arrives
-  useEffect(() => {
-    if (!data) return;
-    setShown(0);
-    const total = data.steps.length;
-    const id = setInterval(() => {
-      setShown((n) => {
-        if (n >= total) {
-          clearInterval(id);
-          return n;
-        }
-        return n + 1;
-      });
-    }, 450);
-    return () => clearInterval(id);
-  }, [data]);
+  const [steps, setSteps] = useState([]);
+  const [report, setReport] = useState(null);
 
   async function analyze() {
     setStatus("loading");
     setError("");
-    setData(null);
-    setShown(0);
+    setSteps([]);
+    setReport(null);
     try {
-      const res = await fetch(`${API_URL}/analyze`, {
+      const res = await fetch(`${API_URL}/analyze/stream`, {
         method: "POST",
         headers: { "Content-Type": "application/json" },
         body: JSON.stringify({ resume, job, api_key: apiKey.trim() || null }),
@@ -156,7 +139,33 @@ export default function App() {
         }
         throw new Error(msg);
       }
-      setData(await res.json());
+
+      // Read the live event stream: each event arrives as "data: {...}\n\n"
+      const reader = res.body.getReader();
+      const decoder = new TextDecoder();
+      let buffer = "";
+      let gotReport = false;
+      while (true) {
+        const { value, done } = await reader.read();
+        if (done) break;
+        buffer += decoder.decode(value, { stream: true });
+        const parts = buffer.split("\n\n");
+        buffer = parts.pop();
+        for (const part of parts) {
+          const line = part.trim();
+          if (!line.startsWith("data:")) continue;
+          const evt = JSON.parse(line.slice(5).trim());
+          if (evt.type === "step") {
+            setSteps((prev) => [...prev, evt.text]);
+          } else if (evt.type === "report") {
+            setReport(evt.report);
+            gotReport = true;
+          } else if (evt.type === "error") {
+            throw new Error(evt.detail);
+          }
+        }
+      }
+      if (!gotReport) throw new Error("The connection closed before a report arrived.");
       setStatus("done");
     } catch (e) {
       setError(
@@ -174,8 +183,6 @@ export default function App() {
   }
 
   const canRun = resume.trim() && job.trim() && status !== "loading";
-  const stepsDone = data && shown >= data.steps.length;
-  const report = data?.report;
 
   return (
     <div className="page">
@@ -251,41 +258,31 @@ export default function App() {
             </div>
           )}
 
-          {status === "loading" && (
+          {(status === "loading" || steps.length > 0) && (
             <ul className="trace">
-              <li className="step working">
-                <span className="dot pulse" />
-                Agent is working…
-              </li>
-              <li className="skeleton" />
-              <li className="skeleton short" />
-            </ul>
-          )}
-
-          {status === "error" && <div className="alert">{error}</div>}
-
-          {data && (
-            <ul className="trace">
-              {data.steps.slice(0, shown).map((s, i) => (
+              {steps.map((s, i) => (
                 <li key={i} className="step done">
                   <span className="tick">&#10003;</span>
                   {stepLabel(s)}
                 </li>
               ))}
-              {!stepsDone && (
+              {status === "loading" && (
                 <li className="step working">
                   <span className="dot pulse" />
-                  Thinking…
+                  {steps.length === 0 ? "Agent is starting\u2026" : "Thinking\u2026"}
                 </li>
               )}
             </ul>
           )}
 
-          {stepsDone && report && (report.error ? (
-            <div className="alert">{report.error}</div>
-          ) : (
-            <Report report={report} />
-          ))}
+          {status === "error" && <div className="alert">{error}</div>}
+
+          {report &&
+            (report.error ? (
+              <div className="alert">{report.error}</div>
+            ) : (
+              <Report report={report} />
+            ))}
         </section>
       </main>
 
